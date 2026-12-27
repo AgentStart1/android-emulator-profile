@@ -41,6 +41,10 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) 在 Linux、macOS 和 Windows 的 x64、ARM64 环境运行测试。向 `main` 提交 PR 时只检查和测试。推送到 `main` 后还会保存可供 PR 恢复的 Rust 缓存，构建并上传每个平台的可执行文件和 SHA-256 文件。发布 GitHub Release 时从标签重新构建，全部通过后把文件上传到该 Release。
+[CI](.github/workflows/ci.yml) 和 [Release](.github/workflows/release.yml) 共用[六平台构建流程](.github/workflows/build.yml)，覆盖 Linux、macOS 和 Windows 的 x64 与 ARM64。
+
+- 向 `main` 提交 PR 时，恢复已有 Rust 缓存，运行格式检查、Clippy 和测试，不写入缓存。
+- 推送到 `main` 时，执行相同检查和测试，读写缓存，并将每个平台的可执行文件和 SHA-256 校验文件作为 Artifact 上传。
+- 发布 GitHub Release 时，直接从该标签对应的提交重新构建，跳过检查和测试，不读写 Rust 缓存。六个平台都构建成功后，仅下载本次发布流程生成的 Artifact，核验 SHA-256 后上传到对应的 Release。
 
 在 Releases 下载对应平台的 `android-emulator-profile-<linux|darwin|win32>-<x64|arm64>`（Windows 追加 `.exe`）及其 `.sha256` 文件。校验通过后将二进制重命名为 `android-emulator-profile`（Windows 保留 `.exe`），Unix 还需添加执行权限。未发布版本可在成功的 `main` 工作流中下载同名 artifact 并解压。
