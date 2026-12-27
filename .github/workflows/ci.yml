@@ -60,7 +60,8 @@ jobs:
           & "./dist/$asset" --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $digest = (Get-FileHash "dist/$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$digest  $asset" | Set-Content "dist/$asset.sha256" -Encoding ascii
+          # The release verifier runs on Linux, including for Windows assets.
+          "$digest  $asset`n" | Set-Content "dist/$asset.sha256" -Encoding ascii -NoNewline
       - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request'
         with:
