@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      run-checks: false
+      use-cache: false
+      save-cache: false
+      build-artifacts: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download only this release run's artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify checksums and attach assets to the published release
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # sha256sum only checks the files listed in the available manifests.
+          for asset in ./*; do
+            if [[ "$asset" != *.sha256 && ! -f "$asset.sha256" ]]; then
+              echo "::error::Missing checksum for $asset"
+              exit 1
+            fi
+          done
+          sha256sum --check --strict ./*.sha256
+          gh release upload "$TAG" ./* --repo "$GITHUB_REPOSITORY" --clobber

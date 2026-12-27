@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/build.yml
+    with:
+      run-checks: true
+      use-cache: true
+      save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      build-artifacts: ${{ github.event_name == 'push' }}

@@ -1,0 +1,87 @@
+name: Rust build
+
+on:
+  workflow_call:
+    inputs:
+      run-checks:
+        type: boolean
+        required: true
+      use-cache:
+        type: boolean
+        required: true
+      save-cache:
+        type: boolean
+        required: true
+      build-artifacts:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TOOL: android-emulator-profile
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: linux-x64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { os: macos-15-intel, platform: darwin-x64 }
+          - { os: macos-15, platform: darwin-arm64 }
+          - { os: windows-2025, platform: win32-x64, ext: .exe }
+          - { os: windows-11-arm, platform: win32-arm64, ext: .exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Pin the caller's commit, including the tagged commit on release.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: ${{ inputs.run-checks && 'rustfmt, clippy' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        if: inputs.use-cache
+        with:
+          key: ${{ matrix.platform }}
+          save-if: ${{ inputs.save-cache }}
+      - if: inputs.run-checks
+        run: cargo fmt --check
+      - if: inputs.run-checks
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Run offline device fixtures with Bash on PATH
+        if: inputs.run-checks
+        shell: bash
+        run: cargo test --locked
+      - if: inputs.build-artifacts
+        run: cargo build --locked --release
+      - name: Stage native executable and checksum
+        if: inputs.build-artifacts
+        shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          EXT: ${{ matrix.ext }}
+          RUN_CHECKS: ${{ inputs.run-checks }}
+        run: |
+          $asset = "$env:TOOL-$env:PLATFORM$env:EXT"
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item "target/release/$env:TOOL$env:EXT" "dist/$asset"
+          if ($env:RUN_CHECKS -eq 'true') {
+            & "./dist/$asset" --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $digest = (Get-FileHash "dist/$asset" -Algorithm SHA256).Hash.ToLowerInvariant()
+          # The release verifier runs on Linux, including for Windows assets.
+          "$digest  $asset`n" | Set-Content "dist/$asset.sha256" -Encoding ascii -NoNewline
+      - uses: actions/upload-artifact@v6
+        if: inputs.build-artifacts
+        with:
+          name: ${{ env.TOOL }}-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
